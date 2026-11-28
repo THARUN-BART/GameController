@@ -1,5 +1,5 @@
 use qrcode::render::unicode::Dense1x2;
-use qrcode::QrCode;
+use qrcode::{Color, QrCode};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -155,6 +155,29 @@ impl PairingManager {
             .build();
 
         Ok(qr_string)
+    }
+
+    /// Returns the QR code width and module bits (1 = dark, 0 = light) for UI rendering.
+    pub fn qr_matrix(&self) -> Result<(usize, Vec<u8>), String> {
+        let payload = self.current_payload();
+        let json_str = payload
+            .to_json()
+            .map_err(|e| format!("Failed to serialize QR payload: {}", e))?;
+
+        let code = QrCode::new(json_str.as_bytes())
+            .map_err(|e| format!("Failed to generate QR code: {}", e))?;
+
+        let width = code.width();
+        let modules = code
+            .into_colors()
+            .into_iter()
+            .map(|c| match c {
+                Color::Dark => 1,
+                Color::Light => 0,
+            })
+            .collect();
+
+        Ok((width, modules))
     }
 
     pub fn host(&self) -> &str {

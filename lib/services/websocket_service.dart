@@ -21,6 +21,7 @@ class WebSocketService {
 
   bool _isDisposed = false;
   bool _intentionalDisconnect = false;
+  bool _isConnecting = false;
   Completer<bool>? _handshakeCompleter;
 
   // Cached credentials for seamless auto-reconnect
@@ -39,6 +40,9 @@ class WebSocketService {
   bool get isConnected =>
       _ref.read(connectionProvider).status == ConnectionStatus.connected;
 
+  bool get hasCachedCredentials =>
+      _lastHost != null && _lastPort != null && _lastToken != null;
+
   int get reconnectAttempt => _reconnectAttempt;
 
   /// Connects to the receiver at [host]:[port], executes token authentication handshake,
@@ -50,6 +54,12 @@ class WebSocketService {
     String clientName = 'Android Gamepad',
     bool isAutoReconnect = false,
   }) async {
+    if (_isConnecting) {
+      debugPrint('[WebSocket] Connect already in progress, skipping duplicate attempt.');
+      return false;
+    }
+    _isConnecting = true;
+
     // Cache connection parameters for reconnection logic
     _lastHost = host;
     _lastPort = port;
@@ -72,7 +82,7 @@ class WebSocketService {
 
     try {
       _channel = WebSocketChannel.connect(wsUri);
-      await _channel!.ready;
+      await _channel!.ready.timeout(const Duration(seconds: 5));
 
       // If we are auto-reconnecting, keep reconnecting status till ack
       if (!isAutoReconnect) {
@@ -118,13 +128,20 @@ class WebSocketService {
         },
       );
 
+      _isConnecting = false;
+
       if (success) {
         _reconnectAttempt = 0;
+      } else if (isAutoReconnect && !_intentionalDisconnect && !_isDisposed) {
+        await _cleanSocket();
+        _scheduleNextReconnect();
       }
 
       return success;
     } catch (e) {
+      _isConnecting = false;
       debugPrint('[WebSocket] Connection attempt failed: $e');
+      await _cleanSocket();
       if (isAutoReconnect) {
         _scheduleNextReconnect();
       } else {
@@ -153,6 +170,8 @@ class WebSocketService {
           final success = json['success'] as bool? ?? false;
           final serverName = json['server_name'] as String? ?? 'Windows PC';
           final message = json['message'] as String? ?? '';
+          final playerSlot = json['player_slot'] as int?;
+          final gameMode = json['game_mode'] as String?;
 
           if (success) {
             _reconnectAttempt = 0;
@@ -162,6 +181,8 @@ class WebSocketService {
                   port: port,
                   serverName: serverName,
                   pairingToken: token,
+                  playerSlot: playerSlot,
+                  gameMode: gameMode,
                 );
             _startHeartbeat();
             HapticService.instance.testBuzz(durationMs: 80, strength: 0.8);
@@ -314,6 +335,32 @@ class WebSocketService {
     });
   }
 
+  /// Called when the app returns to the foreground so a stalled or dead socket recovers immediately.
+  Future<void> onAppResumed() async {
+    if (_isDisposed || _intentionalDisconnect || !hasCachedCredentials) {
+      return;
+    }
+
+    final status = _ref.read(connectionProvider).status;
+    if (status == ConnectionStatus.connected) {
+      // Probe the existing socket; if it died in the background, sendPing/stream will trigger reconnect
+      sendPing();
+      return;
+    }
+
+    if (status == ConnectionStatus.reconnecting || status == ConnectionStatus.failed) {
+      _reconnectAttempt = 0;
+      _cancelReconnectTimer();
+      await connect(
+        host: _lastHost!,
+        port: _lastPort!,
+        token: _lastToken!,
+        clientName: _lastClientName,
+        isAutoReconnect: true,
+      );
+    }
+  }
+
   /// Manually triggers a retry reconnect (e.g. from a UI dialog or button).
   Future<bool> retryReconnect() async {
     if (_lastHost == null || _lastPort == null || _lastToken == null) {
@@ -340,10 +387,17 @@ class WebSocketService {
     _heartbeatTimer = null;
 
     if (_channel != null) {
-      await _subscription?.cancel();
+      final sub = _subscription;
       _subscription = null;
-      await _channel?.sink.close();
+      final ch = _channel;
       _channel = null;
+
+      try {
+        await sub?.cancel().timeout(const Duration(milliseconds: 500), onTimeout: () {});
+      } catch (_) {}
+      try {
+        await ch?.sink.close().timeout(const Duration(milliseconds: 500), onTimeout: () {});
+      } catch (_) {}
     }
   }
 

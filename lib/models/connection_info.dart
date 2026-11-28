@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'qr_payload.dart';
 
 enum ConnectionStatus {
@@ -23,6 +23,8 @@ class ConnectionInfo {
   final QrPayload? lastPayload;
   final int reconnectAttempt;
   final int maxReconnectAttempts;
+  final int? playerSlot;
+  final String? gameMode;
 
   const ConnectionInfo({
     this.status = ConnectionStatus.disconnected,
@@ -35,12 +37,31 @@ class ConnectionInfo {
     this.lastPayload,
     this.reconnectAttempt = 0,
     this.maxReconnectAttempts = 5,
+    this.playerSlot,
+    this.gameMode,
   });
 
   bool get isConnected => status == ConnectionStatus.connected;
   bool get isConnecting =>
       status == ConnectionStatus.connecting || status == ConnectionStatus.pairing;
   bool get isReconnecting => status == ConnectionStatus.reconnecting;
+
+  String get playerLabel => playerSlot != null ? 'P$playerSlot' : 'P1';
+
+  Color get playerColor {
+    switch (playerSlot) {
+      case 1:
+        return const Color(0xFF22C55E); // Green
+      case 2:
+        return const Color(0xFF38BDF8); // Cyan
+      case 3:
+        return const Color(0xFFF59E0B); // Amber
+      case 4:
+        return const Color(0xFFA855F7); // Purple
+      default:
+        return const Color(0xFF22C55E);
+    }
+  }
 
   String get displayStatus {
     switch (status) {
@@ -53,7 +74,7 @@ class ConnectionInfo {
       case ConnectionStatus.pairing:
         return 'Authenticating Token...';
       case ConnectionStatus.connected:
-        return 'Connected';
+        return playerSlot != null ? 'Connected ($playerLabel)' : 'Connected';
       case ConnectionStatus.reconnecting:
         return 'Reconnecting ($reconnectAttempt/$maxReconnectAttempts)...';
       case ConnectionStatus.failed:
@@ -72,6 +93,8 @@ class ConnectionInfo {
     QrPayload? lastPayload,
     int? reconnectAttempt,
     int? maxReconnectAttempts,
+    int? playerSlot,
+    String? gameMode,
   }) {
     return ConnectionInfo(
       status: status ?? this.status,
@@ -84,6 +107,8 @@ class ConnectionInfo {
       lastPayload: lastPayload ?? this.lastPayload,
       reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
       maxReconnectAttempts: maxReconnectAttempts ?? this.maxReconnectAttempts,
+      playerSlot: playerSlot ?? this.playerSlot,
+      gameMode: gameMode ?? this.gameMode,
     );
   }
 }

@@ -39,6 +39,8 @@ class ConnectionNotifier extends Notifier<ConnectionInfo> {
     required int port,
     String? serverName,
     String? pairingToken,
+    int? playerSlot,
+    String? gameMode,
   }) {
     state = state.copyWith(
       status: ConnectionStatus.connected,
@@ -48,6 +50,8 @@ class ConnectionNotifier extends Notifier<ConnectionInfo> {
       pairingToken: pairingToken,
       errorMessage: null,
       reconnectAttempt: 0,
+      playerSlot: playerSlot,
+      gameMode: gameMode,
     );
   }
 

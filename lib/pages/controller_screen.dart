@@ -20,7 +20,8 @@ class ControllerScreen extends ConsumerStatefulWidget {
   ConsumerState<ControllerScreen> createState() => _ControllerScreenState();
 }
 
-class _ControllerScreenState extends ConsumerState<ControllerScreen> {
+class _ControllerScreenState extends ConsumerState<ControllerScreen>
+    with WidgetsBindingObserver {
   // Cache notifiers and services to safely access inside dispose() without using ref
   late final ControllerNotifier _controllerNotifier;
   late final EditModeNotifier _editModeNotifier;
@@ -30,6 +31,7 @@ class _ControllerScreenState extends ConsumerState<ControllerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controllerNotifier = ref.read(controllerProvider.notifier);
     _editModeNotifier = ref.read(editModeProvider.notifier);
     _webSocketService = ref.read(webSocketServiceProvider);
@@ -43,7 +45,15 @@ class _ControllerScreenState extends ConsumerState<ControllerScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _webSocketService.onAppResumed();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // Safely reset states and disconnect WebSocket using cached references
     _controllerNotifier.resetAll();
     _editModeNotifier.setEditMode(false);

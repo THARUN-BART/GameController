@@ -42,6 +42,10 @@ pub enum ServerMessage {
         message: String,
         server_name: String,
         version: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player_slot: Option<u8>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        game_mode: Option<String>,
     },
     Pong {
         client_ts: u64,

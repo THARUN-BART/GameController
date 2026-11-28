@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LAN Gamepad — Receiver Dashboard</title>
+  <style>
+    :root {
+      --bg: #080c16;
+      --bg-card: rgba(17, 24, 39, 0.78);
+      --bg-card-solid: #111827;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-active: rgba(34, 211, 238, 0.55);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --indigo: #818cf8;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(34, 211, 238, 0.10), transparent 38%),
+        radial-gradient(circle at 85% 20%, rgba(129, 140, 248, 0.12), transparent 42%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      background: var(--bg-card);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      box-shadow: 0 8px 24px rgba(34, 211, 238, 0.25);
+    }
+
+    .brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+    }
+
+    .dot.amber { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+    .dot.cyan { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+    .dot.pulse { animation: pulse 1.8s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    /* Main Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Pairing Card */
+    .qr-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .qr-box {
+      background: #ffffff;
+      padding: 14px;
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    #qr-canvas {
+      display: block;
+      width: 210px;
+      height: 210px;
+      image-rendering: pixelated;
+    }
+
+    .info-rows {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 12px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.85rem;
+    }
+
+    .info-row span:first-child { color: var(--muted); }
+    .info-row code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--cyan);
+      font-weight: 600;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, var(--cyan), var(--indigo));
+      transition: width 0.35s ease;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.85);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--cyan);
+      background: rgba(34, 211, 238, 0.12);
+    }
+
+    /* Mode Selector */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .mode-btn {
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.75);
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.18s ease;
+    }
+
+    .mode-btn:hover { border-color: rgba(129, 140, 248, 0.6); }
+
+    .mode-btn.active {
+      border-color: var(--cyan);
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.16), rgba(129, 140, 248, 0.14));
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.12);
+    }
+
+    .mode-btn .m-title { font-weight: 700; font-size: 0.9rem; }
+    .mode-btn .m-sub { font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
+
+    /* Players Grid */
+    .players-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .player-card {
+      border-radius: 14px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.65);
+      transition: all 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .player-card.connected {
+      border-color: var(--border-active);
+      background: linear-gradient(160deg, rgba(17, 24, 39, 0.92), rgba(14, 116, 144, 0.14));
+      box-shadow: 0 10px 28px rgba(34, 211, 238, 0.08);
+    }
+
+    .player-card.waiting {
+      border-style: dashed;
+      opacity: 0.72;
+      justify-content: center;
+      min-height: 190px;
+      align-items: center;
+      text-align: center;
+    }
+
+    .player-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .slot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .slot-tag {
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: rgba(34, 211, 238, 0.16);
+      color: var(--cyan);
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    .ip-text {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+    }
+
+    .sticks-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      gap: 12px;
+      padding: 10px;
+      border-radius: 12px;
+      background: rgba(8, 12, 22, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.08);
+    }
+
+    .stick-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stick-pad {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: radial-gradient(circle, rgba(34, 211, 238, 0.08), transparent 70%);
+    }
+
+    .stick-dot {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      transition: left 0.06s linear, top 0.06s linear;
+    }
+
+    .stick-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+    }
+
+    .buttons-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 28px;
+      align-items: center;
+    }
+
+    .btn-pill {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: rgba(129, 140, 248, 0.22);
+      border: 1px solid rgba(129, 140, 248, 0.5);
+      color: #e0e7ff;
+    }
+
+    .muted-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    /* Activity Log */
+    .log-list {
+      max-height: 190px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+    }
+
+    .log-item {
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.08);
+      color: #cbd5e1;
+      display: flex;
+      gap: 10px;
+    }
+
+    .log-time { color: var(--cyan); flex-shrink: 0; }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      background: #1e293b;
+      border: 1px solid var(--cyan);
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 600;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: all 0.22s ease;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">🎮</div>
+        <div>
+          <h1>LAN Gamepad Receiver</h1>
+          <p id="pc-subtitle">Connecting to receiver...</p>
+        </div>
+      </div>
+      <div class="badges">
+        <div class="pill"><span class="dot pulse" id="ws-dot"></span><span id="ws-url">ws://...</span></div>
+        <div class="pill"><span class="dot" id="vigem-dot"></span><span id="vigem-text">ViGEmBus</span></div>
+        <div class="pill"><span class="dot cyan pulse" id="ping-dot"></span><span id="ping-text">10s Ping: Checking...</span></div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left Column: QR Pairing & Mode -->
+      <div style="display:flex; flex-direction:column; gap:20px;">
+        <section class="card">
+          <div class="card-title">
+            <span>Scan to Pair</span>
+            <span id="token-timer" style="color:var(--cyan);">180s</span>
+          </div>
+          <div class="qr-wrap">
+            <div class="qr-box">
+              <canvas id="qr-canvas" width="210" height="210"></canvas>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="token-bar"></div></div>
+            <div class="info-rows">
+              <div class="info-row"><span>LAN Address</span><code id="info-addr">—</code></div>
+              <div class="info-row"><span>Pairing Token</span><code id="info-token">—</code></div>
+            </div>
+            <button class="btn" id="refresh-btn">↻ Refresh QR &amp; Token</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>Controller Mode</span>
+            <span id="mode-lock-hint" style="font-size:0.72rem; text-transform:none;"></span>
+          </div>
+          <div class="mode-grid">
+            <button class="mode-btn" id="btn-single" onclick="switchMode('single')">
+              <div class="m-title">Single Player</div>
+              <div class="m-sub">1 Virtual Gamepad</div>
+            </button>
+            <button class="mode-btn" id="btn-multi" onclick="switchMode('multiplayer')">
+              <div class="m-title">Multiplayer</div>
+              <div class="m-sub">Up to 4 Gamepads</div>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Paired Devices & Live Input -->
+      <div style="display:flex; flex-direction:column; gap:20px;">
+        <section class="card">
+          <div class="card-title">
+            <span>Paired &amp; Connected Devices</span>
+            <span id="active-count-badge" style="color:var(--emerald);">0 Active</span>
+          </div>
+          <div class="players-grid" id="players-grid"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>Live Activity &amp; 10s Ping Log</span>
+            <span class="muted-hint">Auto-updating</span>
+          </div>
+          <div class="log-list" id="log-list">
+            <div class="log-item"><span class="log-time">--:--:--</span><span>Waiting for receiver events...</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let lastToken = "";
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function drawQr(width, modules) {
+      const canvas = document.getElementById("qr-canvas");
+      const ctx = canvas.getContext("2d");
+      const size = canvas.width;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, size, size);
+      if (!width || !modules || !modules.length) return;
+
+      const cell = size / width;
+      ctx.fillStyle = "#090d16";
+      for (let y = 0; y < width; y++) {
+        for (let x = 0; x < width; x++) {
+          if (modules[y * width + x] === 1) {
+            ctx.fillRect(Math.floor(x * cell), Math.floor(y * cell), Math.ceil(cell), Math.ceil(cell));
+          }
+        }
+      }
+    }
+
+    function renderPlayers(players) {
+      const grid = document.getElementById("players-grid");
+      grid.innerHTML = players.map(p => {
+        if (!p.connected) {
+          return `
+            <div class="player-card waiting">
+              <div class="slot-tag">PLAYER ${p.slot_id}</div>
+              <div class="muted-hint">Waiting for phone to scan QR code...</div>
+            </div>
+          `;
+        }
+
+        const lx = 50 + p.left_stick_x * 38;
+        const ly = 50 - p.left_stick_y * 38;
+        const rx = 50 + p.right_stick_x * 38;
+        const ry = 50 - p.right_stick_y * 38;
+
+        const btns = p.pressed_buttons.length
+          ? p.pressed_buttons.map(b => `<span class="btn-pill">${b}</span>`).join("")
+          : `<span class="muted-hint">No buttons pressed</span>`;
+
+        return `
+          <div class="player-card connected">
+            <div class="player-head">
+              <div class="slot-badge">
+                <span class="slot-tag">P${p.slot_id}</span>
+                <span>${escapeHtml(p.client_name || "Mobile Controller")}</span>
+              </div>
+              <span class="ip-text">${escapeHtml(p.peer_addr || "")}</span>
+            </div>
+
+            <div class="sticks-row">
+              <div class="stick-box">
+                <div class="stick-pad">
+                  <div class="stick-dot" style="left:${lx}%; top:${ly}%;"></div>
+                </div>
+                <div class="stick-label">L (${p.left_stick_x.toFixed(2)}, ${p.left_stick_y.toFixed(2)})</div>
+              </div>
+              <div class="stick-box">
+                <div class="stick-pad">
+                  <div class="stick-dot" style="left:${rx}%; top:${ry}%;"></div>
+                </div>
+                <div class="stick-label">R (${p.right_stick_x.toFixed(2)}, ${p.right_stick_y.toFixed(2)})</div>
+              </div>
+            </div>
+
+            <div class="buttons-wrap">${btns}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[s]));
+    }
+
+    async function switchMode(mode) {
+      try {
+        const res = await fetch("/api/mode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode })
+        });
+        const data = await res.json();
+        showToast(data.message || "Mode updated");
+        fetchState();
+      } catch (e) {
+        showToast("Failed to switch mode");
+      }
+    }
+
+    document.getElementById("refresh-btn").addEventListener("click", async () => {
+      try {
+        await fetch("/api/refresh-token", { method: "POST" });
+        showToast("Pairing token refreshed");
+        fetchState();
+      } catch (e) {
+        showToast("Failed to refresh token");
+      }
+    });
+
+    async function fetchState() {
+      try {
+        const res = await fetch("/api/state");
+        const s = await res.json();
+
+        document.getElementById("pc-subtitle").textContent = `${s.server_name} • ${s.game_mode_display}`;
+        document.getElementById("ws-url").textContent = `ws://${s.host}:${s.ws_port}`;
+        document.getElementById("info-addr").textContent = `${s.host}:${s.ws_port}`;
+        document.getElementById("info-token").textContent = s.pairing_token;
+        document.getElementById("token-timer").textContent = `${s.token_remaining_secs}s`;
+        document.getElementById("token-bar").style.width = `${Math.min(100, (s.token_remaining_secs / 180) * 100)}%`;
+
+        const vigemDot = document.getElementById("vigem-dot");
+        const vigemText = document.getElementById("vigem-text");
+        if (s.vigem_active) {
+          vigemDot.className = "dot";
+          vigemText.textContent = "ViGEmBus Active";
+        } else {
+          vigemDot.className = "dot amber";
+          vigemText.textContent = "Network-Only Mode";
+        }
+
+        const activeCount = s.players.filter(p => p.connected).length;
+        document.getElementById("active-count-badge").textContent = `${activeCount} / ${s.players.length} Active`;
+        document.getElementById("ping-text").textContent = activeCount > 0
+          ? `10s Ping: ${activeCount} Active`
+          : "10s Ping: Idle (Choose Mode)";
+
+        document.getElementById("btn-single").classList.toggle("active", s.game_mode === "single");
+        document.getElementById("btn-multi").classList.toggle("active", s.game_mode === "multiplayer");
+        document.getElementById("mode-lock-hint").textContent = activeCount > 0
+          ? "Disconnect controllers to switch"
+          : "Click to switch";
+
+        if (s.pairing_token !== lastToken) {
+          lastToken = s.pairing_token;
+          drawQr(s.qr_width, s.qr_modules);
+        }
+
+        renderPlayers(s.players);
+
+        if (s.logs && s.logs.length) {
+          const logList = document.getElementById("log-list");
+          logList.innerHTML = s.logs.slice().reverse().map(entry =>
+            `<div class="log-item"><span class="log-time">${escapeHtml(entry.time)}</span><span>${escapeHtml(entry.message)}</span></div>`
+          ).join("");
+        }
+      } catch (_) {}
+    }
+
+    fetchState();
+    setInterval(fetchState, 150);
+  </script>
+</body>
+</html>

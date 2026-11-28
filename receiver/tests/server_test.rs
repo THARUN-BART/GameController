@@ -1,4 +1,5 @@
 use futures_util::{SinkExt, StreamExt};
+use receiver::game_mode::GameMode;
 use receiver::protocol::{ClientMessage, ServerMessage, PROTOCOL_VERSION};
 use receiver::server::ReceiverServer;
 use std::time::Duration;
@@ -305,4 +306,134 @@ async fn test_inactivity_watchdog_neutralizes_state() {
 
     // Clean up
     let _ = write.close().await;
+}
+
+#[tokio::test]
+async fn test_multiplayer_slot_allocation_for_multiple_clients() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (server, pairing_mgr, _, virtual_pad) = ReceiverServer::new(addr.port());
+
+    let token = {
+        let mgr = pairing_mgr.lock().await;
+        mgr.current_token().to_string()
+    };
+
+    tokio::spawn(async move {
+        let _ = server.run_on_listener(listener).await;
+    });
+
+    let ws_url = format!("ws://{}:{}", addr.ip(), addr.port());
+
+    // 1. Client 1 (Player 1) connects
+    let (ws1, _) = connect_async(&ws_url).await.unwrap();
+    let (mut write1, mut read1) = ws1.split();
+    let pair1 = ClientMessage::Pair {
+        token: token.clone(),
+        client_name: "Phone-One".to_string(),
+        client_version: PROTOCOL_VERSION,
+    };
+    write1.send(Message::Text(serde_json::to_string(&pair1).unwrap().into())).await.unwrap();
+
+    let resp1 = read1.next().await.unwrap().unwrap();
+    if let Message::Text(txt) = resp1 {
+        let parsed: ServerMessage = serde_json::from_str(&txt).unwrap();
+        match parsed {
+            ServerMessage::PairAck { success, player_slot, game_mode, .. } => {
+                assert!(success, "P1 should pair successfully");
+                assert_eq!(player_slot, Some(1), "First client must be assigned Player 1");
+                assert_eq!(game_mode, Some("multiplayer".to_string()));
+            }
+            other => panic!("Unexpected response: {:?}", other),
+        }
+    }
+
+    // 2. Client 2 (Player 2) connects concurrently!
+    let (ws2, _) = connect_async(&ws_url).await.unwrap();
+    let (mut write2, mut read2) = ws2.split();
+    let pair2 = ClientMessage::Pair {
+        token: token.clone(),
+        client_name: "Phone-Two".to_string(),
+        client_version: PROTOCOL_VERSION,
+    };
+    write2.send(Message::Text(serde_json::to_string(&pair2).unwrap().into())).await.unwrap();
+
+    let resp2 = read2.next().await.unwrap().unwrap();
+    if let Message::Text(txt) = resp2 {
+        let parsed: ServerMessage = serde_json::from_str(&txt).unwrap();
+        match parsed {
+            ServerMessage::PairAck { success, player_slot, game_mode, .. } => {
+                assert!(success, "P2 should pair successfully in multiplayer");
+                assert_eq!(player_slot, Some(2), "Second client must be assigned Player 2");
+                assert_eq!(game_mode, Some("multiplayer".to_string()));
+            }
+            other => panic!("Unexpected response: {:?}", other),
+        }
+    }
+
+    // 3. Verify active players count
+    {
+        let vpad = virtual_pad.lock().await;
+        assert_eq!(vpad.active_player_count(), 2, "Both P1 and P2 should be active simultaneously");
+    }
+
+    // Clean up
+    let _ = write1.close().await;
+    let _ = write2.close().await;
+}
+
+#[tokio::test]
+async fn test_idle_mode_switch_and_active_player_count() {
+    let (server, _, _, _) = ReceiverServer::new_with_mode(0, GameMode::SinglePlayer);
+    assert_eq!(server.active_player_count().await, 0);
+
+    // Switch from SinglePlayer -> Multiplayer
+    assert!(server.set_game_mode(GameMode::Multiplayer).await);
+    assert!(!server.set_game_mode(GameMode::Multiplayer).await);
+
+    // Switch back to SinglePlayer
+    assert!(server.set_game_mode(GameMode::SinglePlayer).await);
+    assert_eq!(GameMode::parse_choice("1"), Some(GameMode::SinglePlayer));
+    assert_eq!(GameMode::parse_choice("2"), Some(GameMode::Multiplayer));
+    assert_eq!(GameMode::parse_choice(""), None);
+}
+
+#[tokio::test]
+async fn test_ui_dashboard_http_endpoints() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let (server, pairing_mgr, _, virtual_pad) = ReceiverServer::new_with_mode(8080, GameMode::Multiplayer);
+    let ui_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ui_addr = ui_listener.local_addr().unwrap();
+    let log = server.event_log();
+
+    tokio::spawn(async move {
+        receiver::ui_server::run_ui_server(ui_listener, pairing_mgr, virtual_pad, log).await;
+    });
+
+    // 1. GET /api/state
+    let mut stream = tokio::net::TcpStream::connect(ui_addr).await.unwrap();
+    stream
+        .write_all(b"GET /api/state HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .unwrap();
+    let mut resp = String::new();
+    stream.read_to_string(&mut resp).await.unwrap();
+    assert!(resp.contains("200 OK"));
+    assert!(resp.contains("\"game_mode\":\"multiplayer\""));
+    assert!(resp.contains("\"qr_modules\""));
+
+    // 2. POST /api/mode -> single
+    let mut stream2 = tokio::net::TcpStream::connect(ui_addr).await.unwrap();
+    let body = "{\"mode\":\"single\"}";
+    let req = format!(
+        "POST /api/mode HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    stream2.write_all(req.as_bytes()).await.unwrap();
+    let mut resp2 = String::new();
+    stream2.read_to_string(&mut resp2).await.unwrap();
+    assert!(resp2.contains("200 OK"));
+    assert!(resp2.contains("\"ok\":true"));
 }

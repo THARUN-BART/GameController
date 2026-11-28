@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <application
-        android:label="Game Controller"
+        android:label="LAN Gamepad"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
         <activity
